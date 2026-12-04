@@ -1,7 +1,7 @@
 # ONE-TIME Job: create Honcho's schema and size the pgvector columns to 1024 dims.
 # Kept in its own file because Jobs are immutable: re-applying a changed Job fails.
 # Apply AFTER 30-honcho-data.yaml (Postgres ready) and 31-honcho-config.yaml.
-# To re-run: kubectl -n ai delete job honcho-bootstrap, then apply again.
+# Fresh installs only. Do not re-run on a working system without a database backup.
 apiVersion: batch/v1
 kind: Job
 metadata:
