@@ -1,0 +1,75 @@
+# Honcho v3.5.0 (memory for Hermes): API server and background deriver.
+# Config lives in 31-honcho-config.yaml; run 32-honcho-bootstrap.yaml once first.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: honcho-api
+  namespace: ai
+  labels: { app: honcho-api }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: honcho-api }
+  template:
+    metadata:
+      labels: { app: honcho-api }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: api
+          image: ghcr.io/plastic-labs/honcho:v3.5.0@sha256:23ff96bf62ab2ca14928e6766db1a30a7729f5b7c9e2285af0cd4a179c0d393d
+          workingDir: /app
+          command: ["sh", "docker/entrypoint.sh"]
+          envFrom:
+            - configMapRef: { name: honcho-env }
+          env:
+            # POSTGRES_PASSWORD must come before DB_CONNECTION_URI so $(...) expands.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: honcho-db, key: POSTGRES_PASSWORD }
+            - name: DB_CONNECTION_URI
+              value: postgresql+psycopg://honcho:$(POSTGRES_PASSWORD)@postgres:5432/honcho
+          ports:
+            - name: http
+              containerPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: honcho-deriver
+  namespace: ai
+  labels: { app: honcho-deriver }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: honcho-deriver }
+  template:
+    metadata:
+      labels: { app: honcho-deriver }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: deriver
+          image: ghcr.io/plastic-labs/honcho:v3.5.0@sha256:23ff96bf62ab2ca14928e6766db1a30a7729f5b7c9e2285af0cd4a179c0d393d
+          workingDir: /app
+          command: ["/app/.venv/bin/python", "-m", "src.deriver"]
+          envFrom:
+            - configMapRef: { name: honcho-env }
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: honcho-db, key: POSTGRES_PASSWORD }
+            - name: DB_CONNECTION_URI
+              value: postgresql+psycopg://honcho:$(POSTGRES_PASSWORD)@postgres:5432/honcho
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: honcho
+  namespace: ai
+spec:
+  selector: { app: honcho-api }
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

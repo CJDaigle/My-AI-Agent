@@ -1,0 +1,97 @@
+# Hermes Agent (Nous Research) in gateway mode: Discord bot, voice, Honcho memory.
+#
+# Confinement (the agent gets NO root or sudo on the host):
+#   - hostUsers: false   -> user namespace: root in the container is an unprivileged
+#                           high UID on the host (Kubernetes 1.36+).
+#   - no service account token, no service links, seccomp RuntimeDefault
+#   - all capabilities dropped except the few the image's s6 init needs
+#   - no privilege escalation
+#   - network fenced by 41-hermes-netpol.yaml (no LAN, no Kubernetes API, no Postgres)
+#
+# Needs Secrets "hermes-api" and "hermes-discord" (see docs/04-deploy.md) and the
+# locally built image (scripts/build-hermes-image.sh).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hermes-data
+  namespace: ai
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path-retain
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hermes
+  namespace: ai
+  labels: { app: hermes }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }      # one Discord gateway session at a time
+  selector:
+    matchLabels: { app: hermes }
+  template:
+    metadata:
+      labels: { app: hermes }
+    spec:
+      hostUsers: false
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: hermes
+          image: localhost/hermes-agent-honcho:2.2.0-5
+          imagePullPolicy: Never        # built locally, see images/hermes
+          args: ["gateway", "run"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"]
+          env:
+            - name: API_SERVER_ENABLED
+              value: "true"
+            - name: API_SERVER_HOST
+              value: "0.0.0.0"          # reachable from the node only (see netpol)
+            - name: API_SERVER_KEY
+              valueFrom:
+                secretKeyRef: { name: hermes-api, key: API_SERVER_KEY }
+          envFrom:
+            - secretRef:
+                name: hermes-discord    # DISCORD_BOT_TOKEN, DISCORD_ALLOWED_USERS
+                optional: true
+          ports:
+            - name: api
+              containerPort: 8642
+          readinessProbe:
+            tcpSocket: { port: 8642 }
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /opt/data
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: hermes-data
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hermes
+  namespace: ai
+spec:
+  selector: { app: hermes }
+  ports:
+    - name: api
+      port: 8642
+      targetPort: 8642

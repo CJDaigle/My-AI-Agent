@@ -1,0 +1,16 @@
+# Real config with your name / IDs (commit only the .example)
+config/hermes/honcho.json
+
+# Never commit secrets
+*.env
+.env*
+secrets*.yaml
+!secrets*.example.yaml
+
+# Build artifacts and backups
+*.tar
+*.tar.gz
+*.bak
+*.bak-*
+*.pre-*
+__pycache__/

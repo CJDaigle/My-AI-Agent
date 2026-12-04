@@ -1,0 +1,13 @@
+# /etc/rancher/k3s/config.yaml
+# Single-node k3s with Cilium as the CNI and kube-proxy replacement.
+# Write this file BEFORE installing k3s.
+write-kubeconfig-mode: "0644"
+flannel-backend: "none"          # Cilium is the CNI
+disable-network-policy: true     # Cilium enforces policy
+disable-kube-proxy: true         # Cilium replaces kube-proxy
+disable:
+  - traefik                      # no ingress needed; nothing is exposed
+  - servicelb
+# Put all PersistentVolumes on the dedicated data drive (see docs/01-ubuntu-and-drives.md).
+# ADAPT: change if your data drive is mounted somewhere else.
+default-local-storage-path: /data/k3s-storage

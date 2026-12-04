@@ -1,0 +1,44 @@
+# Honcho configuration, shared by the bootstrap Job, the API and the deriver.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: honcho-env
+  namespace: ai
+data:
+  AUTH_USE_AUTH: "false"                     # only reachable inside the cluster
+  CACHE_ENABLED: "true"
+  CACHE_URL: "redis://redis:6379/0?suppress=true"
+  VECTOR_STORE_TYPE: "pgvector"
+
+  # Embeddings: local Qwen3-Embedding-0.6B, 1024 dims
+  EMBEDDING_VECTOR_DIMENSIONS: "1024"
+  EMBEDDING_MAX_INPUT_TOKENS: "8192"
+  EMBEDDING_MODEL_CONFIG__TRANSPORT: "openai"
+  EMBEDDING_MODEL_CONFIG__MODEL: "qwen3-embedding"
+  EMBEDDING_MODEL_CONFIG__OVERRIDES__BASE_URL: "http://embed:8080/v1"
+  EMBEDDING_MODEL_CONFIG__DIMENSIONS_MODE: "never"
+
+  # LLM endpoint: local vLLM (OpenAI-compatible, no key needed)
+  LLM_OPENAI_API_KEY: "not-needed"
+  LLM_OPENAI_BASE_URL: "http://vllm:8000/v1"
+
+  # Every role that calls an LLM -> local Qwen. If one is missed, Honcho falls back
+  # to a cloud default (gpt-*) and that role fails.
+  DERIVER_MODEL_CONFIG__TRANSPORT: "openai"
+  DERIVER_MODEL_CONFIG__MODEL: "qwen3.6-35b"
+  SUMMARY_MODEL_CONFIG__TRANSPORT: "openai"
+  SUMMARY_MODEL_CONFIG__MODEL: "qwen3.6-35b"
+  DIALECTIC_LEVELS__minimal__MODEL_CONFIG__TRANSPORT: "openai"
+  DIALECTIC_LEVELS__minimal__MODEL_CONFIG__MODEL: "qwen3.6-35b"
+  DIALECTIC_LEVELS__low__MODEL_CONFIG__TRANSPORT: "openai"
+  DIALECTIC_LEVELS__low__MODEL_CONFIG__MODEL: "qwen3.6-35b"
+  DIALECTIC_LEVELS__medium__MODEL_CONFIG__TRANSPORT: "openai"
+  DIALECTIC_LEVELS__medium__MODEL_CONFIG__MODEL: "qwen3.6-35b"
+  DIALECTIC_LEVELS__high__MODEL_CONFIG__TRANSPORT: "openai"
+  DIALECTIC_LEVELS__high__MODEL_CONFIG__MODEL: "qwen3.6-35b"
+  DIALECTIC_LEVELS__max__MODEL_CONFIG__TRANSPORT: "openai"
+  DIALECTIC_LEVELS__max__MODEL_CONFIG__MODEL: "qwen3.6-35b"
+  DREAM_DEDUCTION_MODEL_CONFIG__TRANSPORT: "openai"
+  DREAM_DEDUCTION_MODEL_CONFIG__MODEL: "qwen3.6-35b"
+  DREAM_INDUCTION_MODEL_CONFIG__TRANSPORT: "openai"
+  DREAM_INDUCTION_MODEL_CONFIG__MODEL: "qwen3.6-35b"

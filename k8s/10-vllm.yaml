@@ -1,0 +1,108 @@
+# vLLM serving Qwen3.6-35B-A3B (AWQ 4-bit), split across both GPUs (tensor parallel).
+# OpenAI-compatible API at http://vllm.ai.svc:8000/v1, model name "qwen3.6-35b".
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: models
+  namespace: ai
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path-retain
+  resources:
+    requests:
+      storage: 400Gi          # holds the HF cache plus compile/kernel caches
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm
+  namespace: ai
+  labels: { app: vllm }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }   # the GPUs can't be shared by two pods during a rollout
+  selector:
+    matchLabels: { app: vllm }
+  template:
+    metadata:
+      labels: { app: vllm }
+    spec:
+      runtimeClassName: nvidia
+      # REQUIRED: a Service named "vllm" makes Kubernetes inject VLLM_PORT=tcp://...,
+      # which vLLM reads as its own setting and crashes on ("appears to be a URI").
+      enableServiceLinks: false
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.34.0
+          args:
+            - QuantTrio/Qwen3.6-35B-A3B-AWQ
+            - --revision=119886a1072372348f73ef0df2d801cdcc0f455b   # pinned model snapshot
+            - --served-model-name=qwen3.6-35b
+            - --tensor-parallel-size=2        # ADAPT: number of GPUs
+            - --dtype=float16                 # Turing has no bf16
+            - --max-model-len=131072
+            - --gpu-memory-utilization=0.92
+            - --max-num-seqs=8
+            - --max-num-batched-tokens=8192
+            - --enable-prefix-caching
+            - --enable-chunked-prefill
+            - --reasoning-parser=qwen3
+            - --enable-auto-tool-choice
+            - --tool-call-parser=qwen3_coder
+            - --host=0.0.0.0
+            - --port=8000
+          env:
+            - name: HF_HOME
+              value: /root/.cache/huggingface
+            # FIRST RUN: set to "0" so the model (~20 GB) downloads. After it is cached,
+            # set back to "1" so the server never reaches out to Hugging Face.
+            - name: HF_HUB_OFFLINE
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            limits:
+              nvidia.com/gpu: 2               # ADAPT: number of GPUs
+          volumeMounts:
+            - name: models
+              mountPath: /root/.cache/huggingface
+            - name: models                    # keep JIT/compile caches across restarts
+              subPath: _flashinfer
+              mountPath: /root/.cache/flashinfer
+            - name: models
+              subPath: _vllm
+              mountPath: /root/.cache/vllm
+            - name: shm                       # NCCL needs real shared memory for TP
+              mountPath: /dev/shm
+          startupProbe:                       # first start can take 10+ minutes
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 30
+            failureThreshold: 5
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: models
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm
+  namespace: ai
+spec:
+  selector: { app: vllm }
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

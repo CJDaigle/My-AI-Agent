@@ -1,0 +1,13 @@
+# Namespace and a StorageClass that KEEPS data when a PVC is deleted.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-path-retain
+provisioner: rancher.io/local-path
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer

@@ -1,0 +1,81 @@
+# Embedding server for Honcho: Qwen3-Embedding-0.6B (Q8_0 GGUF) on llama.cpp, CPU only.
+# OpenAI-compatible /v1/embeddings at http://embed.ai.svc:8080, 1024-dimension vectors.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: embed-models
+  namespace: ai
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path-retain
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embed
+  namespace: ai
+  labels: { app: embed }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: embed }
+  template:
+    metadata:
+      labels: { app: embed }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: embed
+          # llama.cpp server, build 12949 (commit ee4671584), pinned by digest.
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:df64ba4823d816624f4e14e6e79da6d1f876925905a7a4fb72a1ec868d5b5959
+          # llama-server wants "--flag value" as SEPARATE args; "--flag=value" is rejected.
+          args:
+            - -hf
+            - Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0
+            - --embedding
+            - --pooling
+            - "last"
+            - --ctx-size
+            - "8192"
+            - --batch-size
+            - "8192"
+            - --ubatch-size
+            - "8192"
+            - --threads
+            - "8"                # ADAPT: CPU threads
+            - --host
+            - "0.0.0.0"
+            - --port
+            - "8080"
+          env:
+            - name: LLAMA_CACHE
+              value: /models
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 10
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: embed-models
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: embed
+  namespace: ai
+spec:
+  selector: { app: embed }
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

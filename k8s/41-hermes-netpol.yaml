@@ -1,0 +1,61 @@
+# Default-deny network fence for Hermes. Everything not listed here is dropped.
+#
+# Allowed:
+#   in:  from the node itself, to the API on 8642
+#   out: cluster DNS, vLLM, Honcho API, and the PUBLIC internet only
+#        (all private / link-local / CGNAT ranges are excluded, so no LAN access):
+#          TCP 443, 80   Discord API/gateway, web
+#          TCP 2087      Discord voice gateway (Cloudflare-fronted voice servers)
+#          UDP 1024+     Discord voice audio (voice servers use ports in the 19000s,
+#                        not only 50000+)
+# Blocked (verified): Kubernetes API, Postgres, Redis, anything on the LAN.
+#
+# Debug drops with:
+#   kubectl -n kube-system exec ds/cilium -c cilium-agent -- \
+#     hubble observe --pod ai/hermes --verdict DROPPED -f
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hermes
+  namespace: ai
+spec:
+  endpointSelector:
+    matchLabels: { app: hermes }
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  ingress:
+    - fromEntities: [host]
+      toPorts:
+        - ports: [{ port: "8642", protocol: TCP }]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports: [{ port: "53", protocol: ANY }]
+          rules:
+            dns: [{ matchPattern: "*" }]
+    - toEndpoints:
+        - matchLabels: { app: vllm }
+      toPorts:
+        - ports: [{ port: "8000", protocol: TCP }]
+    - toEndpoints:
+        - matchLabels: { app: honcho-api }
+      toPorts:
+        - ports: [{ port: "8000", protocol: TCP }]
+    - toCIDRSet:                             # public internet only: TCP
+        - cidr: 0.0.0.0/0
+          except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }
+            - { port: "2087", protocol: TCP }
+            - { port: "80", protocol: TCP }
+    - toCIDRSet:                             # Discord voice audio (UDP), public only
+        - cidr: 0.0.0.0/0
+          except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      toPorts:
+        - ports:
+            - { port: "1024", endPort: 65535, protocol: UDP }

@@ -1,0 +1,47 @@
+# Hermes Agent + Honcho memory plugin + local voice (Kokoro TTS, faster-whisper STT).
+#
+# Why a custom image: the upstream image has no pip/uv inside, so Hermes can't
+# install the honcho-ai dependency for its memory plugin at runtime, and the voice
+# libraries/models need to be baked in to stay fully offline.
+#
+# Build + import with:  scripts/build-hermes-image.sh 2.2.0-5
+
+FROM docker.io/nousresearch/hermes-agent:stable@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+
+# Opus (Discord voice) and ffmpeg (audio decode/encode)
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libopus0 ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
+
+# Python deps into Hermes' own venv, using a throwaway uv binary
+COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /tmp/uv
+RUN /tmp/uv pip install --python /opt/hermes/.venv/bin/python --no-cache \
+      honcho-ai==2.2.0 \
+      faster-whisper==1.2.1 \
+      kokoro-onnx==0.6.1 \
+      soundfile==0.14.0 \
+ && rm -f /tmp/uv
+
+# Kokoro TTS model + voices, checksum-verified
+RUN mkdir -p /opt/kokoro && cd /opt/kokoro \
+ && curl -fsSLO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx \
+ && curl -fsSLO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin \
+ && printf '%s  %s\n%s  %s\n' \
+      7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5 kokoro-v1.0.onnx \
+      bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d voices-v1.0.bin \
+    | sha256sum -c -
+COPY --chmod=0755 kokoro_say.py /opt/kokoro/kokoro_say.py
+
+# Whisper "small" (CTranslate2 int8) baked in so STT never downloads at runtime.
+# chmod: some HF cache files are written root-only; the hermes user must read them.
+RUN /opt/hermes/.venv/bin/python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='/opt/whisper')" \
+ && chmod -R a+rX /opt/whisper
+COPY --chmod=0755 whisper_stt.py /opt/whisper/whisper_stt.py
+
+# Build-time checks: imports, then a full TTS -> STT round trip.
+RUN /opt/hermes/.venv/bin/python -c "import honcho, faster_whisper, kokoro_onnx, nacl, davey, importlib.metadata as m; [print(p, m.version(p)) for p in ('honcho-ai','faster-whisper','kokoro-onnx','PyNaCl','discord.py','davey')]" \
+ && echo "Voice check one two three." > /tmp/k.txt \
+ && /opt/kokoro/kokoro_say.py --in /tmp/k.txt --out /tmp/k.wav \
+ && /opt/whisper/whisper_stt.py --in /tmp/k.wav --out /tmp/k.out \
+ && echo "round trip: $(cat /tmp/k.out)" && grep -qi "voice" /tmp/k.out \
+ && rm -f /tmp/k.*

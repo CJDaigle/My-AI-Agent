@@ -1,0 +1,5 @@
+# Line to append to /etc/fstab for the dedicated data drive.
+# Mount by UUID: NVMe device names (nvme0n1, nvme1n1, ...) can change order
+# when drives are added. Get the UUID with: sudo blkid /dev/<partition>
+# nofail = the system still boots if this drive is missing.
+UUID=<your-data-partition-uuid>  /data  ext4  defaults,noatime,nofail  0  2

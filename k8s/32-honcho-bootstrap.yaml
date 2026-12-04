@@ -1,0 +1,33 @@
+# ONE-TIME Job: create Honcho's schema and size the pgvector columns to 1024 dims.
+# Kept in its own file because Jobs are immutable: re-applying a changed Job fails.
+# Apply AFTER 30-honcho-data.yaml (Postgres ready) and 31-honcho-config.yaml.
+# To re-run: kubectl -n ai delete job honcho-bootstrap, then apply again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: honcho-bootstrap
+  namespace: ai
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      enableServiceLinks: false
+      containers:
+        - name: bootstrap
+          image: ghcr.io/plastic-labs/honcho:v3.5.0@sha256:23ff96bf62ab2ca14928e6766db1a30a7729f5b7c9e2285af0cd4a179c0d393d
+          workingDir: /app
+          command: ["sh", "-c"]
+          args:
+            - >-
+              /app/.venv/bin/python -m alembic upgrade head &&
+              /app/.venv/bin/python scripts/configure_embeddings.py --yes &&
+              echo BOOTSTRAP_OK
+          envFrom:
+            - configMapRef: { name: honcho-env }
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: honcho-db, key: POSTGRES_PASSWORD }
+            - name: DB_CONNECTION_URI
+              value: postgresql+psycopg://honcho:$(POSTGRES_PASSWORD)@postgres:5432/honcho
