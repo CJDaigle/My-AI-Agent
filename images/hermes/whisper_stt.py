@@ -19,7 +19,7 @@ from faster_whisper import WhisperModel
 p = argparse.ArgumentParser()
 p.add_argument("--in", dest="inp", required=True)
 p.add_argument("--out", required=True)
-p.add_argument("--language", default="en")
+p.add_argument("--language", nargs="?", const="", default="en")
 p.add_argument("--model", default="small")
 a = p.parse_args()
 

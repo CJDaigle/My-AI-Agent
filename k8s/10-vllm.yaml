@@ -33,7 +33,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: vllm
-          image: vllm/vllm-openai:v0.34.0
+          image: vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1
           args:
             - QuantTrio/Qwen3.6-35B-A3B-AWQ
             - --revision=119886a1072372348f73ef0df2d801cdcc0f455b   # pinned model snapshot

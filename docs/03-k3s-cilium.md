@@ -40,6 +40,10 @@ cilium hubble enable
 kubectl get nodes        # Ready
 ```
 
+On the reference rig this runs
+`quay.io/cilium/cilium:v1.19.4@sha256:2eb67991eaa9368ba199c2fac2c573cb0ffdeb79184533344f42fc9a7ff6af3c`
+(`kubectl -n kube-system get ds cilium -o jsonpath='{.spec.template.spec.containers[0].image}'`).
+
 Optional full check (takes about 10 minutes):
 
 ```bash

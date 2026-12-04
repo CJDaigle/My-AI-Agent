@@ -6,6 +6,7 @@ metadata:
   namespace: ai
 data:
   AUTH_USE_AUTH: "false"                     # only reachable inside the cluster
+  LOG_LEVEL: "INFO"
   CACHE_ENABLED: "true"
   CACHE_URL: "redis://redis:6379/0?suppress=true"
   VECTOR_STORE_TYPE: "pgvector"

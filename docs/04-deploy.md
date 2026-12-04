@@ -67,7 +67,8 @@ kubectl apply -f k8s/31-honcho-config.yaml
 kubectl apply -f k8s/32-honcho-bootstrap.yaml
 kubectl -n ai logs -f job/honcho-bootstrap      # ends with: BOOTSTRAP_OK
 kubectl apply -f k8s/33-honcho.yaml
-kubectl -n ai rollout status deploy/honcho-api deploy/honcho-deriver
+kubectl -n ai rollout status deploy/honcho-api
+kubectl -n ai rollout status deploy/honcho-deriver
 ```
 
 Confirm that no role still points at a cloud model:

@@ -19,9 +19,11 @@ spec:
           workingDir: /app
           command: ["sh", "-c"]
           args:
-            - >-
-              /app/.venv/bin/python -m alembic upgrade head &&
-              /app/.venv/bin/python scripts/configure_embeddings.py --yes &&
+            - |
+              set -e
+              /app/.venv/bin/alembic upgrade head
+              /app/.venv/bin/python scripts/configure_embeddings.py --dry-run
+              /app/.venv/bin/python scripts/configure_embeddings.py --yes
               echo BOOTSTRAP_OK
           envFrom:
             - configMapRef: { name: honcho-env }

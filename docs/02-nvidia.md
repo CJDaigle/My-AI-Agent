@@ -3,10 +3,12 @@
 ## Driver
 
 The reference rig uses the **595 server open** driver (open kernel modules, which
-Turing supports):
+Turing supports). `--gpgpu` installs the headless compute driver with prebuilt,
+signed kernel modules: no DKMS build, and it works with Secure Boot on.
 
 ```bash
-sudo apt install -y nvidia-driver-595-server-open nvidia-utils-595-server
+sudo ubuntu-drivers install --gpgpu nvidia:595-server-open
+sudo apt install -y nvidia-utils-595-server
 sudo reboot
 nvidia-smi                       # both GPUs should be listed
 nvidia-smi topo -m               # GPU0<->GPU1 shows NODE without NVLink

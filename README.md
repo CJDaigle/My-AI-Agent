@@ -75,7 +75,7 @@ The agent can run tools, so it is treated as untrusted:
 - **No secrets in git.** Tokens and passwords live in Kubernetes Secrets created by
   `scripts/create-secrets.sh`.
 - **Only allow-listed Discord users** can talk to the agent (`DISCORD_ALLOWED_USERS`).
-- **Pinned versions.** Images are pinned by digest and the model by revision.
+- **Pinned versions.** Images are pinned by digest and the vLLM model by revision.
 
 ## Repo layout
 

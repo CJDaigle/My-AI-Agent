@@ -12,8 +12,8 @@ from kokoro_onnx import Kokoro
 p = argparse.ArgumentParser()
 p.add_argument("--in", dest="inp", required=True, help="text file to speak")
 p.add_argument("--out", required=True, help="output .wav path")
-p.add_argument("--voice", default="")
-p.add_argument("--speed", default="")
+p.add_argument("--voice", nargs="?", const="", default="")
+p.add_argument("--speed", nargs="?", const="", default="")
 a = p.parse_args()
 
 text = open(a.inp, encoding="utf-8").read().strip()
