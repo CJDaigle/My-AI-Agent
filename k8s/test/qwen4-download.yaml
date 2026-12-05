@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qwen4-models
+  namespace: ai
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path-retain
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: qwen4-download
+  namespace: ai
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: OnFailure
+      enableServiceLinks: false
+      containers:
+        - name: dl
+          image: python:3.13-slim
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              pip install -q --no-cache-dir "huggingface_hub[hf_xet]==2.5.0"
+              hf download unsloth/Qwen4-35B-A3B-GGUF --include "*UD-Q4_K_XL*" \
+                --revision 85a51187d937d87d799be9a10fa30732ee31432c \
+                --local-dir /models/unsloth-Qwen4-35B-A3B-GGUF
+              find /models -name "*.gguf" -exec ls -la {} \;
+              echo DOWNLOAD_OK
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: qwen4-models

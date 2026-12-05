@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qwen4-test
+  namespace: ai
+  labels: { app: qwen4-test }
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 900   # matches the guide's `rollout status --timeout=15m`
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: qwen4-test }
+  template:
+    metadata:
+      labels: { app: qwen4-test }
+    spec:
+      runtimeClassName: nvidia
+      enableServiceLinks: false
+      containers:
+        - name: llama
+          image: ghcr.io/ggml-org/llama.cpp:server-cuda
+          args:
+            - -m
+            - /models/unsloth-Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+            - --alias
+            - qwen4-35b
+            - -ngl
+            - "99"
+            - --split-mode
+            - layer
+            - -fa
+            - "on"
+            - --jinja
+            - -c
+            - "524288"
+            - --parallel
+            - "2"
+            - --load-mode
+            - mmap
+            - --lazy-mode
+            - "off"
+            - -ot
+            - per_layer_token_embd=CPU
+            - --temp
+            - "1.0"
+            - --top-p
+            - "0.95"
+            - --top-k
+            - "20"
+            - --min-p
+            - "0.0"
+            - --spec-type
+            - draft-mtp
+            - --spec-draft-n-max
+            - "2"
+            - -b
+            - "4096"
+            - -ub
+            - "2048"
+            - -ctk
+            - q8_0
+            - -ctv
+            - q8_0
+            - --metrics
+            - --host
+            - "0.0.0.0"
+            - --port
+            - "8000"
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+          resources:
+            limits:
+              nvidia.com/gpu: 2
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: qwen4-models
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qwen4-test
+  namespace: ai
+spec:
+  selector: { app: qwen4-test }
+  ports:
+    - port: 8000
+      targetPort: 8000

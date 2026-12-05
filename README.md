@@ -56,6 +56,7 @@ first token on 2× Titan RTX ([details](docs/06-operations.md#benchmarks-referen
 | 4 | [Deploy vLLM, embeddings, Honcho, Hermes, Discord](docs/04-deploy.md) |
 | 5 | [Voice](docs/05-voice.md) |
 | 6 | [Operations, benchmarks, roadmap](docs/06-operations.md) |
+| 7 | [Model update: Qwen4-35B-A3B on llama.cpp (trial)](docs/07-qwen4-llamacpp.md) |
 | | [Troubleshooting: every problem hit while building this](docs/troubleshooting.md) |
 
 Lines marked `ADAPT` in the files are the ones to change for different hardware.

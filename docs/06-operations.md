@@ -65,6 +65,7 @@ kubectl -n ai exec statefulset/postgres -- pg_dump -U honcho -Fc honcho > honcho
 
 ## Roadmap / ideas
 
+- **Qwen4-35B-A3B on llama.cpp:** on trial, see [07](07-qwen4-llamacpp.md).
 - **Faster voice:** turn off Qwen's thinking for voice replies.
 - **Network policies for the rest of the stack:** vLLM accepts traffic from Hermes and
   Honcho only, with no egress. Postgres, Redis and embed accept traffic from Honcho only.
