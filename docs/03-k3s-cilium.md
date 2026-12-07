@@ -62,12 +62,13 @@ port-forwards to it for each command:
 
 ```bash
 HUBBLE_VERSION=v1.20.4
-curl -L --fail --remote-name-all \
-  https://github.com/cilium/hubble/releases/download/$HUBBLE_VERSION/hubble-linux-amd64.tar.gz{,.sha256sum} \
-  && sha256sum --check hubble-linux-amd64.tar.gz.sha256sum \
-  && sudo tar xzvfC hubble-linux-amd64.tar.gz /usr/local/bin
-rm -f hubble-linux-amd64.tar.gz{,.sha256sum}
+HUBBLE_SHA256=78ed68bd56d244bf2691ae4ba186d78e87e6814df58573d6de6089d0e5d7ddd8   # hubble-linux-amd64.tar.gz
+( cd "$(mktemp -d)" \
+  && curl -L --fail -O https://github.com/cilium/hubble/releases/download/$HUBBLE_VERSION/hubble-linux-amd64.tar.gz \
+  && echo "$HUBBLE_SHA256  hubble-linux-amd64.tar.gz" | sha256sum --check \
+  && sudo tar xzvfC hubble-linux-amd64.tar.gz /usr/local/bin )
 
+hubble version     # hubble v1.20.4...
 hubble status -P   # Healthcheck (via Relay): Ok
 ```
 
