@@ -28,7 +28,8 @@ kubectl get runtimeclass # should include "nvidia"
 
 On a cluster that is already running, keep your existing `/etc/rancher/k3s/config.yaml`: add only
 the `resolv-conf` line from `host/k3s/config.yaml` to it. Then copy `resolv.conf` and restart k3s
-and CoreDNS so pods pick up the new upstream DNS:
+and CoreDNS so pods that resolve through CoreDNS (all pods in this repo) pick up the new upstream
+DNS. Pods with `dnsPolicy: Default` must be recreated:
 
 ```bash
 sudo cp host/k3s/resolv.conf /etc/rancher/k3s/resolv.conf

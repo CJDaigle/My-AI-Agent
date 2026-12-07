@@ -71,7 +71,7 @@ The agent can run tools, so it is treated as untrusted:
   image's init needs; `allowPrivilegeEscalation: false`; seccomp `RuntimeDefault`.
 - **No cluster access.** No service-account token is mounted.
 - **Network fence** (`k8s/41-hermes-netpol.yaml`, default-deny). Hermes can reach
-  DNS, vLLM, the Honcho API, and the **public** internet on the ports Discord needs:
+  DNS, vLLM (or the `qwen4-test` trial server), the Honcho API, and the **public** internet on the ports Discord needs:
   TCP 80, 443, 2053, 2083, 2087, 2096, 8443 and UDP 1024–65535.
   It can't reach the Kubernetes API, Postgres, Redis, or anything on your LAN.
 - **No secrets in git.** Tokens and passwords live in Kubernetes Secrets created by
