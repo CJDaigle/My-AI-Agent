@@ -53,7 +53,7 @@ Every problem below happened on the reference rig, with the fix that worked.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `Failed to join voice channel:` (empty message), Hubble shows SYN drops to `:2087` | Voice gateway uses TCP 2087 | Allow TCP 2087 (public CIDR) |
+| `Failed to join voice channel:` (empty message), Hubble shows SYN drops to `:2087` | Voice gateway uses TCP 2087, or another Cloudflare HTTPS port next session | Allow TCP 2053, 2083, 2087, 2096, 8443 (public CIDR), not just 2087 |
 | Voice join times out after about 60 seconds with an empty `TimeoutError` | The voice endpoint's TCP port is blocked by the Cilium policy (Discord voice WebSockets use Cloudflare's HTTPS ports 2053, 2083, 2087, 2096, 8443, a different one each session) | Allow all of those ports (public CIDR); check `hubble observe --pod ai/hermes --verdict DROPPED` (run it in the Cilium agent: `hermes-drops` from `scripts/bashrc-snippet.sh`) |
 | Join times out; discord.py log stops at IP discovery; Hubble shows UDP drops to `:193xx` | Voice audio uses UDP in the 19000s, not just 50000+ | Allow UDP 1024–65535 (public CIDR) |
 | Policy file edited but drops continue | File changed, never applied | `kubectl apply -f k8s/41-hermes-netpol.yaml`; confirm with `kubectl -n ai get cnp hermes -o yaml` |

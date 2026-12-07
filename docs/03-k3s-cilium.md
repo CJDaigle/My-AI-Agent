@@ -26,10 +26,12 @@ kubectl get nodes        # NotReady is expected until Cilium is installed
 kubectl get runtimeclass # should include "nvidia"
 ```
 
-On a cluster that is already running, copy both files as above, then restart k3s and CoreDNS so
-pods pick up the new upstream DNS:
+On a cluster that is already running, keep your existing `/etc/rancher/k3s/config.yaml`: add only
+the `resolv-conf` line from `host/k3s/config.yaml` to it. Then copy `resolv.conf` and restart k3s
+and CoreDNS so pods pick up the new upstream DNS:
 
 ```bash
+sudo cp host/k3s/resolv.conf /etc/rancher/k3s/resolv.conf
 sudo systemctl restart k3s
 kubectl -n kube-system rollout restart deploy/coredns
 ```
