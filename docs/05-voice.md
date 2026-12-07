@@ -4,7 +4,7 @@ Everything runs on the rig. Discord carries the audio, and no speech service is 
 
 ```
 You speak in a Discord voice channel
-  -> Discord voice (TCP 2087 handshake, UDP audio, DAVE end-to-end encryption)
+  -> Discord voice (TCP WebSocket handshake, UDP audio, DAVE end-to-end encryption)
   -> Hermes gateway (discord.py 2.7 + davey)
   -> whisper_stt.py   faster-whisper "small", int8, CPU        about 2 s
   -> Qwen3.6 on vLLM (both GPUs)
@@ -36,7 +36,7 @@ You speak in a Discord voice channel
 
 | Traffic | Port | What happens without it |
 |---|---|---|
-| Discord voice gateway | **TCP 2087** | `Failed to join voice channel:` with an empty error, after a 30 s timeout |
+| Discord voice gateway (WebSocket) | **TCP 2053, 2083, 2087, 2096, 8443** (Cloudflare's HTTPS ports; a different one each session) | Voice join times out after about 60 s with an empty `TimeoutError` |
 | Voice audio and IP discovery | **UDP 1024–65535** (servers use ports in the 19000s) | Handshake completes, then times out at "IP discovery" |
 
 Watch for drops while testing:

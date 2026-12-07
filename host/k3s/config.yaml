@@ -11,3 +11,7 @@ disable:
 # Put all PersistentVolumes on the dedicated data drive (see docs/01-ubuntu-and-drives.md).
 # ADAPT: change if your data drive is mounted somewhere else.
 default-local-storage-path: /data/k3s-storage
+# Pods resolve external names via public DNS (host/k3s/resolv.conf), not the LAN router:
+# the Google Wifi router dropped queries, which broke Discord connections.
+# Copy host/k3s/resolv.conf to /etc/rancher/k3s/resolv.conf before installing k3s.
+resolv-conf: "/etc/rancher/k3s/resolv.conf"

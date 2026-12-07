@@ -2,10 +2,12 @@
 #
 # Allowed:
 #   in:  from the node itself, to the API on 8642
-#   out: cluster DNS, vLLM, Honcho API, and the PUBLIC internet only
+#   out: cluster DNS, vLLM (or the qwen4-test trial server), Honcho API, and the PUBLIC internet only
 #        (all private / link-local / CGNAT ranges are excluded, so no LAN access):
 #          TCP 443, 80   Discord API/gateway, web
-#          TCP 2087      Discord voice gateway (Cloudflare-fronted voice servers)
+#          TCP 2053, 2083, 2087, 2096, 8443
+#                        Discord voice WebSockets: Cloudflare's other HTTPS ports,
+#                        a different one each session
 #          UDP 1024+     Discord voice audio (voice servers use ports in the 19000s,
 #                        not only 50000+)
 # Blocked (verified): Kubernetes API, Postgres, Redis, anything on the LAN.
@@ -37,8 +39,7 @@ spec:
         - ports: [{ port: "53", protocol: ANY }]
           rules:
             dns: [{ matchPattern: "*" }]
-    - toEndpoints:
-        - matchLabels: { app: vllm }
+    - toEndpoints: [{ matchLabels: { app: vllm } }, { matchLabels: { app: qwen4-test } }]
       toPorts:
         - ports: [{ port: "8000", protocol: TCP }]
     - toEndpoints:
@@ -50,9 +51,13 @@ spec:
           except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
       toPorts:
         - ports:
-            - { port: "443", protocol: TCP }
-            - { port: "2087", protocol: TCP }
             - { port: "80", protocol: TCP }
+            - { port: "443", protocol: TCP }
+            - { port: "2053", protocol: TCP }
+            - { port: "2083", protocol: TCP }
+            - { port: "2087", protocol: TCP }
+            - { port: "2096", protocol: TCP }
+            - { port: "8443", protocol: TCP }
     - toCIDRSet:                             # Discord voice audio (UDP), public only
         - cidr: 0.0.0.0/0
           except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]

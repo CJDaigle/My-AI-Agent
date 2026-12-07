@@ -19,6 +19,7 @@ sudo apparmor_parser -r /etc/apparmor.d/cri-containerd.apparmor.d
 ```bash
 sudo mkdir -p /etc/rancher/k3s
 sudo cp host/k3s/config.yaml /etc/rancher/k3s/config.yaml
+sudo cp host/k3s/resolv.conf /etc/rancher/k3s/resolv.conf   # public DNS for pods (see config.yaml)
 curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="v1.37.2+k3s1" sh -
 echo 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml' >> ~/.bashrc && source ~/.bashrc
 kubectl get nodes        # NotReady is expected until Cilium is installed
