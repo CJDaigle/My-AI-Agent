@@ -53,19 +53,18 @@ kubectl get nodes        # Ready
 ```
 
 Install the [Hubble CLI](https://docs.cilium.io/en/stable/observability/hubble/setup/#install-the-hubble-client)
-so `hubble observe` works on the host (`cilium hubble enable` also deploys Hubble Relay, which it
-talks to):
+so `hubble observe` works on the host. `cilium hubble enable` also deploys Hubble Relay; `-P`
+port-forwards to it for each command:
 
 ```bash
 HUBBLE_VERSION=v1.20.4
 curl -L --fail --remote-name-all \
-  https://github.com/cilium/hubble/releases/download/$HUBBLE_VERSION/hubble-linux-amd64.tar.gz{,.sha256sum}
-sha256sum --check hubble-linux-amd64.tar.gz.sha256sum
-sudo tar xzvfC hubble-linux-amd64.tar.gz /usr/local/bin
-rm hubble-linux-amd64.tar.gz{,.sha256sum}
+  https://github.com/cilium/hubble/releases/download/$HUBBLE_VERSION/hubble-linux-amd64.tar.gz{,.sha256sum} \
+  && sha256sum --check hubble-linux-amd64.tar.gz.sha256sum \
+  && sudo tar xzvfC hubble-linux-amd64.tar.gz /usr/local/bin
+rm -f hubble-linux-amd64.tar.gz{,.sha256sum}
 
-cilium hubble port-forward &   # Relay on localhost:4245; keep it running while you observe
-hubble status                  # Healthcheck: Ok
+hubble status -P   # Healthcheck (via Relay): Ok
 ```
 
 On the reference rig this runs
