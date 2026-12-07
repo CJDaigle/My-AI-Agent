@@ -52,6 +52,22 @@ cilium hubble enable
 kubectl get nodes        # Ready
 ```
 
+Install the [Hubble CLI](https://docs.cilium.io/en/stable/observability/hubble/setup/#install-the-hubble-client)
+so `hubble observe` works on the host (`cilium hubble enable` also deploys Hubble Relay, which it
+talks to):
+
+```bash
+HUBBLE_VERSION=v1.20.4
+curl -L --fail --remote-name-all \
+  https://github.com/cilium/hubble/releases/download/$HUBBLE_VERSION/hubble-linux-amd64.tar.gz{,.sha256sum}
+sha256sum --check hubble-linux-amd64.tar.gz.sha256sum
+sudo tar xzvfC hubble-linux-amd64.tar.gz /usr/local/bin
+rm hubble-linux-amd64.tar.gz{,.sha256sum}
+
+cilium hubble port-forward &   # Relay on localhost:4245; keep it running while you observe
+hubble status                  # Healthcheck: Ok
+```
+
 On the reference rig this runs
 `quay.io/cilium/cilium:v1.19.4@sha256:2eb67991eaa9368ba199c2fac2c573cb0ffdeb79184533344f42fc9a7ff6af3c`
 (`kubectl -n kube-system get ds cilium -o jsonpath='{.spec.template.spec.containers[0].image}'`).
