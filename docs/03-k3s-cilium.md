@@ -26,6 +26,14 @@ kubectl get nodes        # NotReady is expected until Cilium is installed
 kubectl get runtimeclass # should include "nvidia"
 ```
 
+On a cluster that is already running, copy both files as above, then restart k3s and CoreDNS so
+pods pick up the new upstream DNS:
+
+```bash
+sudo systemctl restart k3s
+kubectl -n kube-system rollout restart deploy/coredns
+```
+
 ## 3. Cilium (with kube-proxy replacement) and Hubble
 
 Install the [Cilium CLI](https://docs.cilium.io/en/stable/gettingstarted/k8s-install-default/#install-the-cilium-cli), then:

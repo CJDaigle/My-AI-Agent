@@ -152,8 +152,8 @@ kubectl apply -f k8s/test/qwen4-llamacpp.yaml
 # Wait for the Qwen4 pod. If this fails, run the rollback below instead of continuing.
 kubectl -n ai rollout status deploy/qwen4-test --timeout=15m
 
-# Hermes may reach the new pod (live patch; see "permanent" below)
-kubectl -n ai patch cnp hermes --type=json -p '[{"op":"add","path":"/spec/egress/-","value":{"toEndpoints":[{"matchLabels":{"app":"qwen4-test"}}],"toPorts":[{"ports":[{"port":"8000","protocol":"TCP"}]}]}}]'
+# Hermes may reach the new pod (the policy already allows app: qwen4-test)
+kubectl apply -f k8s/41-hermes-netpol.yaml
 
 # Route the vllm Service to it
 kubectl -n ai patch svc vllm -p '{"spec":{"selector":{"app":"qwen4-test"}}}'
@@ -166,10 +166,10 @@ kubectl -n ai rollout restart deploy/honcho-deriver
 
 Then, in Discord: `/model qwen4-35b --global`.
 
-**While the trial runs,** don't re-apply `k8s/41-hermes-netpol.yaml` or `k8s/31-honcho-config.yaml`,
-and don't run `scripts/hermes-apply-config.sh`. Each one undoes part of the switch: Hermes loses
-access to the Qwen4 pod, or Honcho and Hermes go back to `qwen3.6-35b`. If you must run one,
-redo the matching step above (and `/model qwen4-35b --global`) right after.
+**While the trial runs,** don't re-apply `k8s/31-honcho-config.yaml`, and don't run
+`scripts/hermes-apply-config.sh`. Each one sends Honcho or Hermes back to `qwen3.6-35b`. If you
+must run one, redo the matching step above (and `/model qwen4-35b --global`) right after.
+Re-applying `k8s/41-hermes-netpol.yaml` is safe: it allows both `app: vllm` and `app: qwen4-test`.
 
 **Rollback to Qwen3.6:**
 
@@ -182,9 +182,8 @@ kubectl -n ai rollout restart deploy/honcho-api
 kubectl -n ai rollout restart deploy/honcho-deriver
 ```
 
-Then `/model qwen3.6-35b --global` in Discord. The live CNP egress rule for
-`app: qwen4-test` can stay — it's a dead rule and disappears on the next `kubectl apply`
-of `k8s/41-hermes-netpol.yaml`.
+Then `/model qwen3.6-35b --global` in Discord. The `app: qwen4-test` egress rule in
+`k8s/41-hermes-netpol.yaml` can stay: with no `qwen4-test` pod it matches nothing.
 
 ## Before making it permanent
 
@@ -198,7 +197,7 @@ of `k8s/41-hermes-netpol.yaml`.
       readiness probe)
 - [ ] **Init container that reads the n-gram file into the page cache** at every pod start
 - [ ] Rename the Service and labels properly (no `qwen4-test`; no re-pointed `vllm` Service)
-- [ ] Hermes network policy rule in `k8s/41-hermes-netpol.yaml` (the live patch is lost on the next `apply`)
+- [ ] Hermes network policy: replace the `app: qwen4-test` rule in `k8s/41-hermes-netpol.yaml` with the final label
 - [ ] `k8s/31-honcho-config.yaml`: model names → `qwen4-35b`
 - [ ] `config/hermes/apply_config.py`: `model.default` → `qwen4-35b`
 - [ ] Consider more slots (`--parallel 3–4`) if Hermes and Honcho queue behind each other
