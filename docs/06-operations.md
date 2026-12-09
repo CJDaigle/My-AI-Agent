@@ -68,19 +68,25 @@ see [troubleshooting](troubleshooting.md).
 
 Once you've decided to keep v1.0.0, update the Honcho plugin. The update rewrites
 `honcho.json`, and the older images can't load plugin 1.3.0 (it needs `honcho-ai` 2.5; they
-have 2.2.0), so back up both first. Then check whether the profile opted out of saving messages:
+have 2.2.0), so back up the plugin, its installer record and `honcho.json` first. Then check
+whether the profile opted out of saving messages:
 
 ```bash
 H 'cp -a /opt/data/plugins/honcho /opt/data/honcho-plugin-1.2.0.bak'
 H 'cp -a /opt/data/honcho.json /opt/data/honcho.json.1.2.0.bak'
+H '/opt/hermes/.venv/bin/python -c "import json; m = json.load(open(\"/opt/data/plugins/.install-metadata.json\")); json.dump(m[\"honcho\"], open(\"/opt/data/honcho-record-1.2.0.json\", \"w\"))"'
 H 'grep saveMessages /opt/data/honcho.json || echo "saveMessages not set"'
 ```
 
 Plugin 1.3.0 removes `saveMessages`, so a profile with `"saveMessages": false` starts saving
-every message to Honcho. If it's set to `false` and you want to keep that, don't update. Otherwise
-update and confirm the list shows 1.3.0:
+every message to Honcho. If it's set to `false` and you want to keep that, don't update.
+
+`update` installs whatever the live catalog pins now, which can be newer than the 1.3.0 reviewed
+here. Check first, and only update if the `Latest` column for `honcho` shows
+`b36280b3f83aa12b53b81b04dd66c95a4e7a2143`. Then update and confirm the list shows 1.3.0:
 
 ```bash
+H 'hermes plugins check-updates' | grep honcho
 H 'hermes plugins update honcho'
 H 'hermes plugins list' | grep honcho
 kubectl -n ai rollout restart deploy/hermes
@@ -95,8 +101,11 @@ and restart:
 ```bash
 H 'rm -rf /opt/data/plugins/honcho && cp -a /opt/data/honcho-plugin-1.2.0.bak /opt/data/plugins/honcho'
 H 'cp -a /opt/data/honcho.json.1.2.0.bak /opt/data/honcho.json'
+H '/opt/hermes/.venv/bin/python -c "import json; p = \"/opt/data/plugins/.install-metadata.json\"; m = json.load(open(p)); m[\"honcho\"] = json.load(open(\"/opt/data/honcho-record-1.2.0.json\")); json.dump(m, open(p, \"w\"), indent=2)"'
 kubectl -n ai rollout restart deploy/hermes
 ```
+
+The restore only touches Honcho's entry in the installer record, so the other plugins keep theirs.
 
 **Rollback** to the v0.23.6 image. Before upgrading, note the tag the running pod uses and
 check that k3s still has it (the Deployment uses `imagePullPolicy: Never`, so a pruned tag
