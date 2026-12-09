@@ -48,7 +48,7 @@ mean for this setup:
 
 | Release note | Effect here |
 |---|---|
-| Honcho memory plugin updated to 1.3.0 | Needs `honcho-ai` 2.5 or later and Honcho server v3.1 or later. The image now bakes `honcho-ai==2.5.1`; the server is v3.5. |
+| Honcho memory plugin: the plugin catalog now pins 1.3.0 | Needs `honcho-ai` 2.5 or later and Honcho server v3.1 or later. The image now bakes `honcho-ai==2.5.1`, which the installed 1.2.0 plugin also accepts; the server is v3.5. The plugin lives on the data volume, so a new image doesn't update it (see below). |
 | Config migration 57 drops `delegation.max_iterations` | Runs automatically on first start. None of the keys `apply_config.py` writes (`model`, `memory`, `stt`, `tts`) changed, and command-type TTS/STT providers work as before. |
 | Slash commands merged: `/reload-mcp` and `/reload-skills` became `/reload mcp` and `/reload skills`; `/heartbeat` moved into `/loop` | Use the new names in Discord. Nothing in this repo calls the old ones. |
 | Feishu/Lark, Weixin, QQ Bot, DingTalk, WeCom, Yuanbao, ByteRover and RetainDB moved out of core into plugins | Not used. Discord is still in the image, so there's nothing to install. |
@@ -62,10 +62,26 @@ After the rollout, check that Hermes still loads the memory plugin and joins voi
 kubectl -n ai logs deploy/hermes --since=10m | grep -iE "honcho|memory|voice|error"
 ```
 
-The Honcho 1.3.0 plugin also uploads the profile's `MEMORY.md`, `USER.md` and `SOUL.md`
-once on first run. They go to the self-hosted Honcho, so nothing leaves the rig.
+Once you've decided to keep v1.0.0, update the Honcho plugin and confirm it shows 1.3.0:
 
-**Rollback** to the v0.23.6 image (`2.2.0-5` is still in k3s from step 4):
+```bash
+H 'hermes plugins update honcho'
+H 'hermes plugins list' | grep honcho
+kubectl -n ai rollout restart deploy/hermes
+```
+
+Don't update it while you might still roll back: plugin 1.3.0 needs `honcho-ai` 2.5, and the
+older images have 2.2.0. On first run, 1.3.0 uploads the profile's `MEMORY.md`, `USER.md` and
+`SOUL.md` once. They go to the self-hosted Honcho, so nothing leaves the rig.
+
+**Rollback** to the v0.23.6 image. Before upgrading, note the tag that's running and make sure
+it's still in k3s:
+
+```bash
+kubectl -n ai get deploy hermes -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+```
+
+Use that tag in place of `2.2.0-5` below if it differs:
 
 ```bash
 kubectl -n ai set image deploy/hermes hermes=<registry>/hermes:2.2.0-5
