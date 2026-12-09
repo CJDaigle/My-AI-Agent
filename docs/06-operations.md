@@ -86,9 +86,12 @@ here. Check first, and only update if the `Latest` column for `honcho` shows
 `b36280b3f83aa12b53b81b04dd66c95a4e7a2143`. Then update and confirm the list shows 1.3.0:
 
 ```bash
-H 'COLUMNS=200 hermes plugins check-updates' | grep honcho \
-  | grep -q b36280b3f83aa12b53b81b04dd66c95a4e7a2143 \
-  && H 'hermes plugins update honcho' || echo "Catalog pin changed: don't update"
+if H 'COLUMNS=200 hermes plugins check-updates' | grep honcho \
+    | grep -q b36280b3f83aa12b53b81b04dd66c95a4e7a2143; then
+  H 'hermes plugins update honcho'
+else
+  echo "The catalog pin changed: don't update"
+fi
 H 'hermes plugins list' | grep honcho
 kubectl -n ai rollout restart deploy/hermes
 ```
