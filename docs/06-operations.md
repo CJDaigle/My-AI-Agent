@@ -74,14 +74,19 @@ Don't update it while you might still roll back: plugin 1.3.0 needs `honcho-ai` 
 older images have 2.2.0. On first run, 1.3.0 uploads the profile's `MEMORY.md`, `USER.md` and
 `SOUL.md` once. They go to the self-hosted Honcho, so nothing leaves the rig.
 
-**Rollback** to the v0.23.6 image. Before upgrading, note the tag that's running and make sure
-it's still in k3s:
+**Rollback** to the v0.23.6 image. Before upgrading, note the tag the running pod uses and
+check that k3s still has it (the Deployment uses `imagePullPolicy: Never`, so a pruned tag
+can't come back):
 
 ```bash
-kubectl -n ai get deploy hermes -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+kubectl -n ai get pods -l app=hermes -o jsonpath='{.items[*].spec.containers[0].image}{"\n"}'
+kubectl get nodes -o jsonpath='{.items[*].status.images[*].names}' | tr ' ' '\n' \
+  | grep -o 'localhost/hermes-agent-honcho:[^",]*' | sort -u
 ```
 
-Use that tag in place of `2.2.0-5` below if it differs:
+If the running tag isn't in the second list, rebuild it before upgrading. Use that tag in place
+of `2.2.0-5` below if it differs. If you already updated the Honcho plugin to 1.3.0, don't roll
+back: the older image's `honcho-ai` 2.2.0 can't load it.
 
 ```bash
 kubectl -n ai set image deploy/hermes hermes=localhost/hermes-agent-honcho:2.2.0-5
