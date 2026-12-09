@@ -86,8 +86,9 @@ here. Check first, and only update if the `Latest` column for `honcho` shows
 `b36280b3f83aa12b53b81b04dd66c95a4e7a2143`. Then update and confirm the list shows 1.3.0:
 
 ```bash
-H 'hermes plugins check-updates' | grep honcho
-H 'hermes plugins update honcho'
+H 'COLUMNS=200 hermes plugins check-updates' | grep honcho \
+  | grep -q b36280b3f83aa12b53b81b04dd66c95a4e7a2143 \
+  && H 'hermes plugins update honcho' || echo "Catalog pin changed: don't update"
 H 'hermes plugins list' | grep honcho
 kubectl -n ai rollout restart deploy/hermes
 ```
@@ -117,9 +118,10 @@ kubectl get nodes -o jsonpath='{.items[*].status.images[*].names}' | tr ' ' '\n'
   | grep -o 'localhost/hermes-agent-honcho:[^",]*' | sort -u
 ```
 
-If the running tag isn't in the second list, rebuild `2.2.0-5` before upgrading. The build script
-builds whatever Containerfile is next to it, so build from the last commit before this upgrade,
-not from your current checkout, and check the version before rolling back:
+If the second list still has the running tag, roll back to it: use it in place of `2.2.0-5` in
+the commands below. If it's gone, rebuild `2.2.0-5`, the last image built before this upgrade, and
+roll back to that. The build script builds whatever Containerfile is next to it, so build from
+the last commit before this upgrade, not from your current checkout, and check the version:
 
 ```bash
 curl -fsSL https://github.com/CJDaigle/My-AI-Agent/archive/82c7029f83b124d063885380304b89fbacd9c977.tar.gz \
@@ -129,8 +131,7 @@ sudo k3s ctr run --rm localhost/hermes-agent-honcho:2.2.0-5 vercheck \
   /opt/hermes/.venv/bin/hermes --version
 ```
 
-The version must be v0.23.6. Use the tag from the first command in place of `2.2.0-5` below if
-it's still in k3s. If you updated the Honcho plugin to 1.3.0, restore the 1.2.0 backup first
+The version must be v0.23.6. If you updated the Honcho plugin to 1.3.0, restore the 1.2.0 backup first
 (see above): the older image's `honcho-ai` 2.2.0 can't load 1.3.0.
 
 ```bash
