@@ -94,34 +94,68 @@ here. This block updates and restarts only if the `Latest` column for `honcho` s
 ```bash
 if H 'COLUMNS=200 hermes plugins check-updates' | grep honcho \
     | grep -q b36280b3f83aa12b53b81b04dd66c95a4e7a2143; then
-  H 'hermes plugins update honcho' && kubectl -n ai rollout restart deploy/hermes
+  H 'hermes plugins update honcho' && kubectl -n ai rollout restart deploy/hermes \
+    && kubectl -n ai rollout status deploy/hermes --timeout=5m
 else
   echo "The catalog pin changed: don't update"
 fi
 ```
 
-After the restart, `H 'hermes plugins list' | grep honcho` must show 1.3.0. If it doesn't,
+Once the rollout finishes, `H 'hermes plugins list' | grep honcho` must show 1.3.0 (before that, `H` can still reach the old pod). If it doesn't,
 restore the backup (below).
 
 1.3.0 doesn't upload `MEMORY.md`, `USER.md` or `SOUL.md` again. It marks an existing install
 as already uploaded and only uploads them for a new profile.
 
-To undo the plugin update (before an image rollback, or if 1.3.0 misbehaves), restore the backups
-and restart:
+To undo the plugin update (before an image rollback, or if 1.3.0 misbehaves), restore the backups.
+First set `RESTORE` in your shell:
 
 ```bash
-H 'set -e; B=/opt/data/honcho-1.2.0-backup; P=/opt/data/plugins/.install-metadata.json
+RESTORE='set -e; B=/opt/data/honcho-1.2.0-backup; P=/opt/data/plugins/.install-metadata.json
 test -d $B/plugin; test -f $B/honcho.json; test -f $B/record.json
 /opt/hermes/.venv/bin/python -c "import json, pathlib; p = pathlib.Path(\"$P\"); m = json.loads(p.read_text()); m[\"honcho\"] = json.loads(pathlib.Path(\"$B/record.json\").read_text()); pathlib.Path(\"$P.tmp\").write_text(json.dumps(m, indent=2))"
 rm -rf /opt/data/honcho-plugin.restore; cp -a $B/plugin /opt/data/honcho-plugin.restore
 cp -a $B/honcho.json /opt/data/honcho.json.restore
 rm -rf /opt/data/plugins/honcho; mv /opt/data/honcho-plugin.restore /opt/data/plugins/honcho
 mv /opt/data/honcho.json.restore /opt/data/honcho.json; mv $P.tmp $P
-echo restore OK' && kubectl -n ai rollout restart deploy/hermes
+echo restore OK'
 ```
 
 The restore checks and stages every file before it replaces anything, and it only replaces
 Honcho's entry in the installer record, so the other plugins keep theirs.
+
+If the Hermes pod is running, restore through it and restart:
+
+```bash
+H "$RESTORE" && kubectl -n ai rollout restart deploy/hermes \
+  && kubectl -n ai rollout status deploy/hermes --timeout=5m
+```
+
+If the pod won't start (for example, 1.3.0 crashes it), `H` has nothing to exec into. Stop
+Hermes and run the restore in a temporary pod that mounts the same volume. It runs as the
+`hermes` user (UID 10000, the owner of `/opt/data`), with the same user namespace and
+seccomp profile as the Deployment, no capabilities, and `sleep` instead of the gateway:
+
+```bash
+kubectl -n ai scale deploy/hermes --replicas=0
+kubectl -n ai wait --for=delete pod -l app=hermes --timeout=2m
+kubectl -n ai run hermes-restore --restart=Never --image=localhost/hermes-agent-honcho:2.3.0-1 \
+  --overrides='{"spec":{"hostUsers":false,"automountServiceAccountToken":false,"enableServiceLinks":false,
+    "securityContext":{"runAsUser":10000,"runAsGroup":10000,"seccompProfile":{"type":"RuntimeDefault"}},
+    "containers":[{"name":"hermes-restore","image":"localhost/hermes-agent-honcho:2.3.0-1",
+      "imagePullPolicy":"Never","command":["sleep","3600"],
+      "securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}},
+      "volumeMounts":[{"name":"data","mountPath":"/opt/data"}]}],
+    "volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"hermes-data"}}]}}'
+kubectl -n ai wait --for=condition=Ready pod/hermes-restore --timeout=2m
+kubectl -n ai exec hermes-restore -- sh -c "$RESTORE"
+kubectl -n ai delete pod hermes-restore --wait
+kubectl -n ai scale deploy/hermes --replicas=1
+kubectl -n ai rollout status deploy/hermes --timeout=5m
+```
+
+Scale Hermes back up only after `restore OK`. If the restore fails, the live files are
+unchanged, so fix the cause before you start Hermes again.
 
 **Rollback** to the v0.23.6 image. Before upgrading, note the tag the running pod uses and
 check that k3s still has it (the Deployment uses `imagePullPolicy: Never`, so a pruned tag
@@ -158,7 +192,8 @@ kubectl -n ai rollout status deploy/hermes
 
 The general form is `kubectl -n ai set image deploy/hermes hermes=<registry>/hermes:2.2.0-5`.
 This rig builds images locally, so `<registry>/hermes` is `localhost/hermes-agent-honcho`.
-Also set `image:` back to `2.2.0-5` in `k8s/40-hermes.yaml`, or the next apply rolls forward again.
+Also set `image:` in `k8s/40-hermes.yaml` to the tag you rolled back to (`2.2.0-5`, or the
+retained tag you used instead), or the next apply rolls forward again.
 
 The startup warning `install out of sync (pnpm: not installed or outdated)` is harmless.
 So is the API-server warning about a "local (unsandboxed)" terminal backend: the pod
