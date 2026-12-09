@@ -39,6 +39,8 @@ spec:
         - ports: [{ port: "53", protocol: ANY }]
           rules:
             dns: [{ matchPattern: "*" }]
+    # Model server. app: qwen4-test is the llama.cpp trial (docs/07-qwen4-llamacpp.md); it matches
+    # nothing when no trial pod runs. Remove or rename it when the trial ends (07 checklist).
     - toEndpoints: [{ matchLabels: { app: vllm } }, { matchLabels: { app: qwen4-test } }]
       toPorts:
         - ports: [{ port: "8000", protocol: TCP }]

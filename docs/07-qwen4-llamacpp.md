@@ -151,25 +151,56 @@ kubectl apply -f k8s/test/qwen4-llamacpp.yaml
 
 # Wait for the Qwen4 pod. If this fails, run the rollback below instead of continuing.
 kubectl -n ai rollout status deploy/qwen4-test --timeout=15m
-
-# Hermes may reach the new pod (the policy already allows app: qwen4-test)
-kubectl apply -f k8s/41-hermes-netpol.yaml
-
-# Route the vllm Service to it
-kubectl -n ai patch svc vllm -p '{"spec":{"selector":{"app":"qwen4-test"}}}'
-
-# Honcho: every role -> qwen4-35b
-kubectl -n ai get cm honcho-env -o yaml | sed 's/qwen3\.6-35b/qwen4-35b/g' | kubectl apply -f -
-kubectl -n ai rollout restart deploy/honcho-api
-kubectl -n ai rollout restart deploy/honcho-deriver
 ```
+
+Next, let Hermes reach the new pod. Pick one of these, depending on your live policy:
+
+- **Live policy is a stock version of this repo's policy** (the reference rig; no rules added or
+  edited by hand): the checked-in policy allows `app: qwen4-test`, so apply it:
+
+  ```bash
+  kubectl apply -f k8s/41-hermes-netpol.yaml
+  ```
+
+- **Live policy has rules you added or edited by hand:** don't apply the file. `kubectl apply`
+  replaces the policy's whole egress list and would undo those changes. Append just the trial rule
+  instead, once (running it again adds a duplicate rule):
+
+  ```bash
+  kubectl -n ai patch cnp hermes --type=json -p '[{"op":"add","path":"/spec/egress/-","value":{"toEndpoints":[{"matchLabels":{"app":"qwen4-test"}}],"toPorts":[{"ports":[{"port":"8000","protocol":"TCP"}]}]}}]'
+  ```
+
+Then route the `vllm` Service and Honcho to the new server. The chain stops at the first failure,
+including when no live egress rule allows `app: qwen4-test` on TCP 8000 or Hermes can't actually
+reach the trial server's `/health`. In that case fix the policy step, or run the rollback:
+
+```bash
+# One line per egress rule: its app labels, then its ports, e.g. "vllm qwen4-test ports=8000/TCP"
+kubectl -n ai get cnp hermes \
+    -o jsonpath='{range .spec.egress[*]}{.toEndpoints[*].matchLabels.app}{" ports="}{range .toPorts[*].ports[*]}{.port}/{.protocol}{" "}{end}{"\n"}{end}' \
+    | grep -Eq '(^| )qwen4-test( [^=]*)? ports=(.* )?8000/TCP ' \
+  && for try in 1 2 3 4 5 6; do   # up to 30 s for Cilium to enforce a just-changed policy
+       kubectl -n ai exec deploy/hermes -- /opt/hermes/.venv/bin/python -c \
+         "import urllib.request as u; u.urlopen('http://qwen4-test:8000/health', timeout=5)" && break
+       sleep 5; false
+     done \
+  && kubectl -n ai patch svc vllm -p '{"spec":{"selector":{"app":"qwen4-test"}}}' \
+  && kubectl -n ai get cm honcho-env -o yaml | sed 's/qwen3\.6-35b/qwen4-35b/g' | kubectl apply -f - \
+  && kubectl -n ai rollout restart deploy/honcho-api \
+  && kubectl -n ai rollout restart deploy/honcho-deriver \
+  || { echo "Stopped: Hermes can't reach qwen4-test, or a routing step failed"; false; }
+```
+
+The first `patch` routes the `vllm` Service to the Qwen4 pod; the rest point every Honcho role at
+`qwen4-35b`.
 
 Then, in Discord: `/model qwen4-35b --global`.
 
 **While the trial runs,** don't re-apply `k8s/31-honcho-config.yaml`, and don't run
 `scripts/hermes-apply-config.sh`. Each one sends Honcho or Hermes back to `qwen3.6-35b`. If you
 must run one, redo the matching step above (and `/model qwen4-35b --global`) right after.
-Re-applying `k8s/41-hermes-netpol.yaml` is safe: it allows both `app: vllm` and `app: qwen4-test`.
+Re-applying `k8s/41-hermes-netpol.yaml` is safe as long as the live policy matches git: it allows
+both `app: vllm` and `app: qwen4-test`.
 
 **Rollback to Qwen3.6:**
 
@@ -183,7 +214,10 @@ kubectl -n ai rollout restart deploy/honcho-deriver
 ```
 
 Then `/model qwen3.6-35b --global` in Discord. The `app: qwen4-test` egress rule in
-`k8s/41-hermes-netpol.yaml` can stay: with no `qwen4-test` pod it matches nothing.
+`k8s/41-hermes-netpol.yaml` can stay: with no `qwen4-test` pod it matches nothing. If you appended
+the rule with the patch instead, remove it from the live policy after the trial
+(`kubectl -n ai edit cnp hermes`, delete the egress entry whose only endpoint is `app: qwen4-test` and whose only port is
+TCP 8000).
 
 ## Before making it permanent
 

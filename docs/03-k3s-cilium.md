@@ -16,26 +16,69 @@ sudo apparmor_parser -r /etc/apparmor.d/cri-containerd.apparmor.d
 
 ## 2. k3s
 
+If your network only allows DNS through its own resolver, or pods need private DNS names that only
+your router serves, remove the `resolv-conf` line from `host/k3s/config.yaml` and skip the
+`resolv.conf` copy below (see the `ADAPT` note in that file).
+
 ```bash
-sudo mkdir -p /etc/rancher/k3s
-sudo cp host/k3s/config.yaml /etc/rancher/k3s/config.yaml
-sudo cp host/k3s/resolv.conf /etc/rancher/k3s/resolv.conf   # public DNS for pods (see config.yaml)
-curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="v1.37.2+k3s1" sh -
+sudo mkdir -p /etc/rancher/k3s \
+  && sudo cp host/k3s/config.yaml /etc/rancher/k3s/config.yaml \
+  && sudo cp --remove-destination host/k3s/resolv.conf /etc/rancher/k3s/resolv.conf \
+  && curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="v1.37.2+k3s1" sh -   # resolv.conf: public DNS for pods (see config.yaml)
 echo 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml' >> ~/.bashrc && source ~/.bashrc
 kubectl get nodes        # NotReady is expected until Cilium is installed
 kubectl get runtimeclass # should include "nvidia"
 ```
 
-On a cluster that is already running, keep your existing `/etc/rancher/k3s/config.yaml`: add only
-the `resolv-conf` line from `host/k3s/config.yaml` to it. Then copy `resolv.conf` and restart k3s
-and CoreDNS so pods that resolve through CoreDNS (all pods in this repo) pick up the new upstream
-DNS. Pods with `dnsPolicy: Default` must be recreated:
+On a cluster that is already running, this change is optional. Skip it if pods need private DNS
+names that only your router or site resolver serves (see the `ADAPT` note in
+`host/k3s/config.yaml`), because after the switch CoreDNS forwards only to the public resolvers.
+
+Otherwise, first make sure nothing else sets the resolver or moves the config file. k3s applies
+`--resolv-conf` flags and files in `config.yaml.d/` after `config.yaml`, so either one overrides it,
+and `--config`/`-c` or `K3S_CONFIG_FILE` (in the unit or its environment) makes k3s read a different
+file instead:
 
 ```bash
-sudo cp host/k3s/resolv.conf /etc/rancher/k3s/resolv.conf
-sudo systemctl restart k3s
-kubectl -n kube-system rollout restart deploy/coredns
+systemctl cat k3s | grep -nE -- '--resolv-conf|--config|(^|[^[:alnum:]-])-c([^[:alnum:]-]|$)|K3S_CONFIG_FILE|K3S_RESOLV_CONF'   # expect no output
+# the running service's environment, from every EnvironmentFile= and Environment= line:
+sudo cat /proc/"$(systemctl show -p MainPID --value k3s)"/environ | tr '\0' '\n' | grep -E 'K3S_CONFIG_FILE|K3S_RESOLV_CONF'   # expect no output
+sudo grep -rn resolv-conf /etc/rancher/k3s/config.yaml.d/ 2>/dev/null     # expect no output
 ```
+
+If a `--resolv-conf`, `K3S_RESOLV_CONF` or `config.yaml.d/` match appears, remove that setting or
+point it at `/etc/rancher/k3s/resolv.conf`. If a `--config`, `-c` or `K3S_CONFIG_FILE` match
+appears, leave it in place: it names your active config file, so make the `config.yaml` edit below
+in that file instead, and run the `config.yaml.d/` check on its `.d/` directory. After editing the
+unit or one of its drop-ins, run `sudo systemctl daemon-reload` before the restart below.
+
+Keep your existing `/etc/rancher/k3s/config.yaml`: add only the `resolv-conf` line from
+`host/k3s/config.yaml` to it (if it already has a `resolv-conf` key, change that line instead of
+adding a second one). Then back up any resolver file already at that path, copy the new one, and
+restart k3s and CoreDNS so pods that resolve through CoreDNS (all pods in this repo) pick up the new
+upstream DNS. Pods with `dnsPolicy: Default` must be recreated:
+
+```bash
+# Keeps the first backup on a retry. -L backs up the contents even if the path is a symlink;
+# --remove-destination replaces the link instead of writing through it (to /etc/resolv.conf, say).
+# Each step runs only if the previous one succeeded.
+R=/etc/rancher/k3s/resolv.conf
+{ [ ! -e "$R" ] || [ -e "$R.bak" ] || sudo cp -L "$R" "$R.bak"; } \
+  && sudo cp --remove-destination host/k3s/resolv.conf "$R" \
+  && sudo systemctl restart k3s \
+  && kubectl -n kube-system rollout restart deploy/coredns \
+  && kubectl -n kube-system rollout status deploy/coredns --timeout=2m \
+  && kubectl -n ai exec deploy/hermes -- /opt/hermes/.venv/bin/python -c \
+    "import socket; print(socket.getaddrinfo('discord.com', 443)[0][4])"
+```
+
+The last step resolves `discord.com` from Hermes through CoreDNS. If it fails with a DNS error (not
+because Hermes isn't running: check `kubectl -n ai get pods`), your network probably only allows DNS
+through its own resolver. Undo every change from this section: restore the backup (`sudo cp
+--remove-destination "$R.bak" "$R"`; if there was no `$R.bak`, the file didn't exist before, so
+`sudo rm "$R"`), put back the previous `resolv-conf` value (or remove the line if there wasn't one),
+revert any unit, drop-in or environment edit (then `sudo systemctl daemon-reload`), and restart k3s
+and CoreDNS as above.
 
 ## 3. Cilium (with kube-proxy replacement) and Hubble
 
@@ -66,10 +109,11 @@ HUBBLE_SHA256=78ed68bd56d244bf2691ae4ba186d78e87e6814df58573d6de6089d0e5d7ddd8  
 ( cd "$(mktemp -d)" \
   && curl -L --fail -O https://github.com/cilium/hubble/releases/download/$HUBBLE_VERSION/hubble-linux-amd64.tar.gz \
   && echo "$HUBBLE_SHA256  hubble-linux-amd64.tar.gz" | sha256sum --check \
-  && sudo tar xzvfC hubble-linux-amd64.tar.gz /usr/local/bin )
-
-hubble version     # hubble v1.20.4...
-hubble status -P   # Healthcheck (via Relay): Ok
+  && sudo tar xzvfC hubble-linux-amd64.tar.gz /usr/local/bin ) \
+  && hubble version | grep -F "hubble $HUBBLE_VERSION" \
+  && hubble status -P \
+  || echo "Hubble install or check failed (hubble on PATH: $(command -v hubble))"
+# expected: hubble v1.20.4..., then Healthcheck (via Relay): Ok
 ```
 
 Optional full check (takes about 10 minutes):
