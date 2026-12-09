@@ -68,33 +68,40 @@ see [troubleshooting](troubleshooting.md).
 
 Once you've decided to keep v1.0.0, update the Honcho plugin. The update rewrites
 `honcho.json`, and the older images can't load plugin 1.3.0 (it needs `honcho-ai` 2.5; they
-have 2.2.0), so back up the plugin, its installer record and `honcho.json` first. Then check
-whether the profile opted out of saving messages:
+have 2.2.0), so back up the plugin, its installer record and `honcho.json` first. The backup
+stops at the first error, and refuses to run if a backup already exists, so a retry can't overwrite
+the 1.2.0 copy. Then check whether the profile opted out of saving messages:
 
 ```bash
-H 'cp -a /opt/data/plugins/honcho /opt/data/honcho-plugin-1.2.0.bak'
-H 'cp -a /opt/data/honcho.json /opt/data/honcho.json.1.2.0.bak'
-H '/opt/hermes/.venv/bin/python -c "import json; m = json.load(open(\"/opt/data/plugins/.install-metadata.json\")); json.dump(m[\"honcho\"], open(\"/opt/data/honcho-record-1.2.0.json\", \"w\"))"'
-H 'grep saveMessages /opt/data/honcho.json || echo "saveMessages not set"'
+H 'set -e; B=/opt/data/honcho-1.2.0-backup; test ! -e $B; mkdir $B
+cp -a /opt/data/plugins/honcho $B/plugin
+cp -a /opt/data/honcho.json $B/honcho.json
+/opt/hermes/.venv/bin/python -c "import json; json.dump(json.load(open(\"/opt/data/plugins/.install-metadata.json\"))[\"honcho\"], open(\"$B/record.json\", \"w\"))"
+echo backup OK'
+H 'grep saveMessages /opt/data/honcho.json'
 ```
+
+Continue only if the first command prints `backup OK`. No output from the second means
+`saveMessages` isn't set.
 
 Plugin 1.3.0 removes `saveMessages`, so a profile with `"saveMessages": false` starts saving
 every message to Honcho. If it's set to `false` and you want to keep that, don't update.
 
 `update` installs whatever the live catalog pins now, which can be newer than the 1.3.0 reviewed
-here. Check first, and only update if the `Latest` column for `honcho` shows
-`b36280b3f83aa12b53b81b04dd66c95a4e7a2143`. Then update and confirm the list shows 1.3.0:
+here. This block updates and restarts only if the `Latest` column for `honcho` shows
+`b36280b3f83aa12b53b81b04dd66c95a4e7a2143`:
 
 ```bash
 if H 'COLUMNS=200 hermes plugins check-updates' | grep honcho \
     | grep -q b36280b3f83aa12b53b81b04dd66c95a4e7a2143; then
-  H 'hermes plugins update honcho'
+  H 'hermes plugins update honcho' && kubectl -n ai rollout restart deploy/hermes
 else
   echo "The catalog pin changed: don't update"
 fi
-H 'hermes plugins list' | grep honcho
-kubectl -n ai rollout restart deploy/hermes
 ```
+
+After the restart, `H 'hermes plugins list' | grep honcho` must show 1.3.0. If it doesn't,
+restore the backup (below).
 
 1.3.0 doesn't upload `MEMORY.md`, `USER.md` or `SOUL.md` again. It marks an existing install
 as already uploaded and only uploads them for a new profile.
@@ -103,13 +110,16 @@ To undo the plugin update (before an image rollback, or if 1.3.0 misbehaves), re
 and restart:
 
 ```bash
-H 'rm -rf /opt/data/plugins/honcho && cp -a /opt/data/honcho-plugin-1.2.0.bak /opt/data/plugins/honcho'
-H 'cp -a /opt/data/honcho.json.1.2.0.bak /opt/data/honcho.json'
-H '/opt/hermes/.venv/bin/python -c "import json; p = \"/opt/data/plugins/.install-metadata.json\"; m = json.load(open(p)); m[\"honcho\"] = json.load(open(\"/opt/data/honcho-record-1.2.0.json\")); json.dump(m, open(p, \"w\"), indent=2)"'
-kubectl -n ai rollout restart deploy/hermes
+H 'set -e; B=/opt/data/honcho-1.2.0-backup; test -f $B/record.json
+rm -rf /opt/data/honcho-plugin.restore; cp -a $B/plugin /opt/data/honcho-plugin.restore
+rm -rf /opt/data/plugins/honcho; mv /opt/data/honcho-plugin.restore /opt/data/plugins/honcho
+cp -a $B/honcho.json /opt/data/honcho.json
+/opt/hermes/.venv/bin/python -c "import json, os; p = \"/opt/data/plugins/.install-metadata.json\"; m = json.load(open(p)); m[\"honcho\"] = json.load(open(\"$B/record.json\")); open(p + \".tmp\", \"w\").write(json.dumps(m, indent=2)); os.replace(p + \".tmp\", p)"
+echo restore OK' && kubectl -n ai rollout restart deploy/hermes
 ```
 
-The restore only touches Honcho's entry in the installer record, so the other plugins keep theirs.
+The restore copies the backup before removing the installed plugin, and it only replaces Honcho's
+entry in the installer record, so the other plugins keep theirs.
 
 **Rollback** to the v0.23.6 image. Before upgrading, note the tag the running pod uses and
 check that k3s still has it (the Deployment uses `imagePullPolicy: Never`, so a pruned tag
