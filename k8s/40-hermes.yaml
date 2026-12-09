@@ -50,7 +50,7 @@ spec:
           - { name: attempts, value: "3" }
       containers:
         - name: hermes
-          image: localhost/hermes-agent-honcho:2.2.0-5
+          image: localhost/hermes-agent-honcho:2.3.0-1
           imagePullPolicy: Never        # built locally, see images/hermes
           args: ["gateway", "run"]
           securityContext:

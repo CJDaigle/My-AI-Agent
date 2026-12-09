@@ -4,9 +4,11 @@
 # install the honcho-ai dependency for its memory plugin at runtime, and the voice
 # libraries/models need to be baked in to stay fully offline.
 #
-# Build + import with:  scripts/build-hermes-image.sh 2.2.0-5
+# Build + import with:  scripts/build-hermes-image.sh 2.3.0-1
 
-FROM docker.io/nousresearch/hermes-agent:stable@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+# Hermes v1.0.0 (git tag v1.0.0 = commit 2e0157dd930767521e3f9ed1a7f61a7b59a0576d),
+# pinned by the multi-arch image digest. Upgrade notes: docs/06-operations.md.
+FROM docker.io/nousresearch/hermes-agent:v1.0.0@sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8
 
 # Opus (Discord voice) and ffmpeg (audio decode/encode)
 RUN apt-get update \
@@ -16,7 +18,7 @@ RUN apt-get update \
 # Python deps into Hermes' own venv, using a throwaway uv binary
 COPY --from=ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff /uv /tmp/uv
 RUN /tmp/uv pip install --python /opt/hermes/.venv/bin/python --no-cache \
-      honcho-ai==2.2.0 \
+      honcho-ai==2.5.1 \
       faster-whisper==1.2.1 \
       kokoro-onnx==0.6.1 \
       soundfile==0.14.0 \

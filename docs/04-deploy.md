@@ -82,7 +82,7 @@ kubectl -n ai get cm honcho-env -o yaml | grep -iE "gpt|gemini|claude" || echo "
 ## 5. Hermes (the agent)
 
 ```bash
-scripts/build-hermes-image.sh 2.2.0-5
+scripts/build-hermes-image.sh 2.3.0-1
 kubectl apply -f k8s/40-hermes.yaml -f k8s/41-hermes-netpol.yaml
 kubectl -n ai rollout status deploy/hermes
 ```

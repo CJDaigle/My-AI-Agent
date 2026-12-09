@@ -36,7 +36,7 @@ Every problem below happened on the reference rig, with the fix that worked.
 | `CreateContainerConfigError`: secret `hermes-api` not found | Secret not created | `scripts/create-secrets.sh` |
 | Dashboard refuses to bind `0.0.0.0` without auth | Safety check | Dashboard not used; only the API (8642), node-only |
 | `unsafe_control_permissions` | New PVC directory is `0777` | `chown hermes:hermes /opt/data && chmod 0750 /opt/data` |
-| `honcho-ai is required` | Upstream image has no pip/uv for the plugin to install it | Bake `honcho-ai==2.2.0` into the image (`images/hermes/Containerfile`) |
+| `honcho-ai is required` | Upstream image has no pip/uv for the plugin to install it | Bake `honcho-ai==2.5.1` into the image (the v1.0.0 Honcho plugin needs 2.5 or later) (`images/hermes/Containerfile`) |
 | `hermes config set tts.providers...` does nothing ("No TTS provider available") | `config set` ignores nested `providers` keys | `config/hermes/apply_config.py` writes the YAML directly |
 | `id` inside the pod shows root; files in `/opt/data` end up root-owned | `kubectl exec` runs as root | Use `H '...'` (runs as `hermes`) |
 | Reading `/proc/<pid>/environ` as root in the pod: permission denied | Capabilities are dropped (expected) | Read it as the owning `hermes` user |

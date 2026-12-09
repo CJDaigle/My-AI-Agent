@@ -39,6 +39,42 @@ kubectl -n ai exec deploy/vllm -- vllm bench serve --backend openai-chat \
 4. Keep the previous tag in k3s for rollback. Prune older ones with
    `sudo k3s ctr images rm localhost/hermes-agent-honcho:<old-tag>`.
 
+### Upgrading to v1.0.0 (image `2.3.0-1`)
+
+The base image is Hermes v1.0.0, git commit `2e0157dd930767521e3f9ed1a7f61a7b59a0576d`,
+pinned by digest. The Kokoro, Whisper, Opus and ffmpeg layers are unchanged.
+What the [v1.0.0 release notes](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.0)
+mean for this setup:
+
+| Release note | Effect here |
+|---|---|
+| Honcho memory plugin updated to 1.3.0 | Needs `honcho-ai` 2.5 or later and Honcho server v3.1 or later. The image now bakes `honcho-ai==2.5.1`; the server is v3.5. |
+| Config migration 57 drops `delegation.max_iterations` | Runs automatically on first start. None of the keys `apply_config.py` writes (`model`, `memory`, `stt`, `tts`) changed, and command-type TTS/STT providers work as before. |
+| Slash commands merged: `/reload-mcp` and `/reload-skills` became `/reload mcp` and `/reload skills`; `/heartbeat` moved into `/loop` | Use the new names in Discord. Nothing in this repo calls the old ones. |
+| Feishu/Lark, Weixin, QQ Bot, DingTalk, WeCom, Yuanbao, ByteRover and RetainDB moved out of core into plugins | Not used. Discord is still in the image, so there's nothing to install. |
+| Generic webhooks: the old body-only `X-Webhook-Signature` header is rejected with 401 | No webhook platform is enabled. If you add one, senders must use `X-Webhook-Signature-V2` plus `X-Webhook-Timestamp`. |
+| Unattended turns (cron, webhook, Kanban wake) refuse merges, releases, GitHub API writes and pushes to `main`/`master` | No effect today: the pod has no GitHub credentials and no scheduled jobs. Any future automated job must open a PR instead of pushing to `main`. Don't turn on `/yolo` to get around it. |
+| `dashboard.sessions` defaults to the gateway; new installs start at login | Not used: the pod runs `gateway run` with no dashboard. Docker installs are unchanged. |
+
+After the rollout, check that Hermes still loads the memory plugin and joins voice:
+
+```bash
+kubectl -n ai logs deploy/hermes --since=10m | grep -iE "honcho|memory|voice|error"
+```
+
+The Honcho 1.3.0 plugin also uploads the profile's `MEMORY.md`, `USER.md` and `SOUL.md`
+once on first run. They go to the self-hosted Honcho, so nothing leaves the rig.
+
+**Rollback** to the v0.23.6 image (`2.2.0-5` is still in k3s from step 4):
+
+```bash
+kubectl -n ai set image deploy/hermes hermes=<registry>/hermes:2.2.0-5
+kubectl -n ai rollout status deploy/hermes
+```
+
+This rig builds images locally, so `<registry>/hermes` is `localhost/hermes-agent-honcho`.
+Also set `image:` back to `2.2.0-5` in `k8s/40-hermes.yaml`, or the next apply rolls forward again.
+
 The startup warning `install out of sync (pnpm: not installed or outdated)` is harmless.
 So is the API-server warning about a "local (unsandboxed)" terminal backend: the pod
 *is* the sandbox here (user namespace, no sudo, no Kubernetes token, network fence).

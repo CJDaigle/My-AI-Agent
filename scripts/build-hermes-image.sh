@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build the Hermes image with buildah and import it into k3s' containerd.
-# Usage: scripts/build-hermes-image.sh <tag>      e.g. 2.2.0-5
+# Usage: scripts/build-hermes-image.sh <tag>      e.g. 2.3.0-1
 set -euo pipefail
 
-TAG="${1:?usage: $0 <tag>   (e.g. 2.2.0-5)}"
+TAG="${1:?usage: $0 <tag>   (e.g. 2.3.0-1)}"
 IMG="localhost/hermes-agent-honcho:${TAG}"
 DIR="$(cd "$(dirname "$0")/../images/hermes" && pwd)"
 TAR="/tmp/hermes-agent-honcho-${TAG}.tar"
