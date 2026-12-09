@@ -73,16 +73,16 @@ stops at the first error, and refuses to run if a backup already exists, so a re
 the 1.2.0 copy. Then check whether the profile opted out of saving messages:
 
 ```bash
-H 'set -e; B=/opt/data/honcho-1.2.0-backup; test ! -e $B; mkdir $B
-cp -a /opt/data/plugins/honcho $B/plugin
-cp -a /opt/data/honcho.json $B/honcho.json
-/opt/hermes/.venv/bin/python -c "import json; json.dump(json.load(open(\"/opt/data/plugins/.install-metadata.json\"))[\"honcho\"], open(\"$B/record.json\", \"w\"))"
-echo backup OK'
-H 'grep saveMessages /opt/data/honcho.json'
+H 'set -e; B=/opt/data/honcho-1.2.0-backup; test ! -e $B; T=$(mktemp -d /opt/data/.honcho-backup.XXXXXX)
+cp -a /opt/data/plugins/honcho $T/plugin
+cp -a /opt/data/honcho.json $T/honcho.json
+/opt/hermes/.venv/bin/python -c "import json, pathlib; m = json.loads(pathlib.Path(\"/opt/data/plugins/.install-metadata.json\").read_text()); pathlib.Path(\"$T/record.json\").write_text(json.dumps(m[\"honcho\"]))"
+mv $T $B; echo backup OK'
+H 'test -r /opt/data/honcho.json && { grep saveMessages /opt/data/honcho.json || echo "saveMessages not set"; }'
 ```
 
-Continue only if the first command prints `backup OK`. No output from the second means
-`saveMessages` isn't set.
+Continue only if the first command prints `backup OK` and the second prints a result. A failed
+backup leaves only a temporary `/opt/data/.honcho-backup.*` directory; delete it before retrying.
 
 Plugin 1.3.0 removes `saveMessages`, so a profile with `"saveMessages": false` starts saving
 every message to Honcho. If it's set to `false` and you want to keep that, don't update.
@@ -110,16 +110,18 @@ To undo the plugin update (before an image rollback, or if 1.3.0 misbehaves), re
 and restart:
 
 ```bash
-H 'set -e; B=/opt/data/honcho-1.2.0-backup; test -f $B/record.json
+H 'set -e; B=/opt/data/honcho-1.2.0-backup; P=/opt/data/plugins/.install-metadata.json
+test -d $B/plugin; test -f $B/honcho.json; test -f $B/record.json
+/opt/hermes/.venv/bin/python -c "import json, pathlib; p = pathlib.Path(\"$P\"); m = json.loads(p.read_text()); m[\"honcho\"] = json.loads(pathlib.Path(\"$B/record.json\").read_text()); pathlib.Path(\"$P.tmp\").write_text(json.dumps(m, indent=2))"
 rm -rf /opt/data/honcho-plugin.restore; cp -a $B/plugin /opt/data/honcho-plugin.restore
+cp -a $B/honcho.json /opt/data/honcho.json.restore
 rm -rf /opt/data/plugins/honcho; mv /opt/data/honcho-plugin.restore /opt/data/plugins/honcho
-cp -a $B/honcho.json /opt/data/honcho.json
-/opt/hermes/.venv/bin/python -c "import json, os; p = \"/opt/data/plugins/.install-metadata.json\"; m = json.load(open(p)); m[\"honcho\"] = json.load(open(\"$B/record.json\")); open(p + \".tmp\", \"w\").write(json.dumps(m, indent=2)); os.replace(p + \".tmp\", p)"
+mv /opt/data/honcho.json.restore /opt/data/honcho.json; mv $P.tmp $P
 echo restore OK' && kubectl -n ai rollout restart deploy/hermes
 ```
 
-The restore copies the backup before removing the installed plugin, and it only replaces Honcho's
-entry in the installer record, so the other plugins keep theirs.
+The restore checks and stages every file before it replaces anything, and it only replaces
+Honcho's entry in the installer record, so the other plugins keep theirs.
 
 **Rollback** to the v0.23.6 image. Before upgrading, note the tag the running pod uses and
 check that k3s still has it (the Deployment uses `imagePullPolicy: Never`, so a pruned tag
@@ -137,9 +139,11 @@ roll back to that. The build script builds whatever Containerfile is next to it,
 the last commit before this upgrade, not from your current checkout, and check the version:
 
 ```bash
-curl -fsSL https://github.com/CJDaigle/My-AI-Agent/archive/82c7029f83b124d063885380304b89fbacd9c977.tar.gz \
-  | tar -xz -C /tmp
-/tmp/My-AI-Agent-82c7029f83b124d063885380304b89fbacd9c977/scripts/build-hermes-image.sh 2.2.0-5
+SRC=$(mktemp -d)
+curl -fsSL -o "$SRC/src.tar.gz" \
+  https://github.com/CJDaigle/My-AI-Agent/archive/82c7029f83b124d063885380304b89fbacd9c977.tar.gz \
+  && tar -xzf "$SRC/src.tar.gz" -C "$SRC" \
+  && "$SRC/My-AI-Agent-82c7029f83b124d063885380304b89fbacd9c977/scripts/build-hermes-image.sh" 2.2.0-5
 sudo k3s ctr run --rm localhost/hermes-agent-honcho:2.2.0-5 vercheck \
   /opt/hermes/.venv/bin/hermes --version
 ```
