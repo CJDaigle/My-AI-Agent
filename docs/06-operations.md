@@ -84,10 +84,11 @@ kubectl -n ai get deploy hermes -o jsonpath='{.spec.template.spec.containers[0].
 Use that tag in place of `2.2.0-5` below if it differs:
 
 ```bash
-kubectl -n ai set image deploy/hermes hermes=<registry>/hermes:2.2.0-5
+kubectl -n ai set image deploy/hermes hermes=localhost/hermes-agent-honcho:2.2.0-5
 kubectl -n ai rollout status deploy/hermes
 ```
 
+The general form is `kubectl -n ai set image deploy/hermes hermes=<registry>/hermes:2.2.0-5`.
 This rig builds images locally, so `<registry>/hermes` is `localhost/hermes-agent-honcho`.
 Also set `image:` back to `2.2.0-5` in `k8s/40-hermes.yaml`, or the next apply rolls forward again.
 
