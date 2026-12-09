@@ -27,7 +27,7 @@ Every problem below happened on the reference rig, with the fix that worked.
 |---|---|---|
 | `embed` CrashLoopBackOff: error on `--pooling=last` | llama-server rejects `--flag=value` | Separate args: `--pooling`, `"last"` |
 | Two Honcho roles still use `gpt-5.4-mini` | Dream roles have their own model settings | Set `DREAM_DEDUCTION_*` and `DREAM_INDUCTION_*` (in `31-honcho-config.yaml`) |
-| `kubectl apply` fails on the Job: `field is immutable` | Jobs can't be changed in place | Bootstrap Job lives in its own file and is for fresh installs only. Do not re-run on a working system without a database backup |
+| `kubectl apply` fails on the Job: `field is immutable` | Jobs can't be changed in place | Bootstrap Job lives in its own file and is for fresh installs only. On a working system, skip `32-honcho-bootstrap.yaml` when re-applying `k8s/` (the Job already ran). On a fresh install, or after a database backup, delete the Job and apply it again |
 
 ## Hermes
 
