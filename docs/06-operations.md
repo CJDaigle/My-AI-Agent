@@ -49,20 +49,36 @@ mean for this setup:
 | Release note | Effect here |
 |---|---|
 | Honcho memory plugin: the plugin catalog now pins 1.3.0 | Needs `honcho-ai` 2.5 or later and Honcho server v3.1 or later. The image now bakes `honcho-ai==2.5.1`, which the installed 1.2.0 plugin also accepts; the server is v3.5. The plugin lives on the data volume, so a new image doesn't update it (see below). |
-| Config migration 57 drops `delegation.max_iterations` | Runs automatically on first start. None of the keys `apply_config.py` writes (`model`, `memory`, `stt`, `tts`) changed, and command-type TTS/STT providers work as before. |
+| Config migration 57 removes the subagent step cap: `delegation.max_iterations` goes from 250 to unlimited | This repo doesn't set the key, so delegated subagents lose their 250-step cap and can hold the shared vLLM for longer. To keep the cap, set it after the rollout (the migration deletes a 250 it finds on first start): `H 'hermes config set delegation.max_iterations 250'`. `apply_config.py` only writes `model`, `memory`, `stt` and `tts`, so it keeps the setting. Command-type TTS/STT providers work as before. |
 | Slash commands merged: `/reload-mcp` and `/reload-skills` became `/reload mcp` and `/reload skills`; `/heartbeat` moved into `/loop` | Use the new names in Discord. Nothing in this repo calls the old ones. |
-| Feishu/Lark, Weixin, QQ Bot, DingTalk, WeCom, Yuanbao, ByteRover and RetainDB moved out of core into plugins | Not used. Discord is still in the image, so there's nothing to install. |
+| Feishu/Lark, Weixin, QQ Bot, DingTalk, WeCom, Yuanbao, ByteRover and RetainDB moved out of core into plugins | Not used. Discord is still in the image. On first start, though, the image downloads its default plugins from GitHub into the data volume and enables them: `google`, `hermes-mobile-app-connector`, `qqbot` and `weixin`. None of them has credentials here, so they stay idle. To turn them off for good (Hermes remembers the choice across updates), run `H 'hermes plugins disable <name>'` for each, then restart the pod. |
 | Generic webhooks: the old body-only `X-Webhook-Signature` header is rejected with 401 | No webhook platform is enabled. If you add one, senders must use `X-Webhook-Signature-V2` plus `X-Webhook-Timestamp`. |
 | Unattended turns (cron, webhook, Kanban wake) refuse merges, releases, GitHub API writes and pushes to `main`/`master` | No effect today: the pod has no GitHub credentials and no scheduled jobs. Any future automated job must open a PR instead of pushing to `main`. Don't turn on `/yolo` to get around it. |
 | `dashboard.sessions` defaults to the gateway; new installs start at login | Not used: the pod runs `gateway run` with no dashboard. Docker installs are unchanged. |
 
-After the rollout, check that Hermes still loads the memory plugin and joins voice:
+After the rollout, check that Hermes still loads the memory plugin:
 
 ```bash
 kubectl -n ai logs deploy/hermes --since=10m | grep -iE "honcho|memory|voice|error"
 ```
 
-Once you've decided to keep v1.0.0, update the Honcho plugin and confirm it shows 1.3.0:
+The logs don't prove voice works, so test it live: join a voice channel, run `/voice join`,
+say something, and wait for the spoken reply. Then run `/voice leave`. If the join times out,
+see [troubleshooting](troubleshooting.md).
+
+Once you've decided to keep v1.0.0, update the Honcho plugin. The update rewrites
+`honcho.json`, and the older images can't load plugin 1.3.0 (it needs `honcho-ai` 2.5; they
+have 2.2.0), so back up both first. Then check whether the profile opted out of saving messages:
+
+```bash
+H 'cp -a /opt/data/plugins/honcho /opt/data/honcho-plugin-1.2.0.bak'
+H 'cp -a /opt/data/honcho.json /opt/data/honcho.json.1.2.0.bak'
+H 'grep saveMessages /opt/data/honcho.json || echo "saveMessages not set"'
+```
+
+Plugin 1.3.0 removes `saveMessages`, so a profile with `"saveMessages": false` starts saving
+every message to Honcho. If it's set to `false` and you want to keep that, don't update. Otherwise
+update and confirm the list shows 1.3.0:
 
 ```bash
 H 'hermes plugins update honcho'
@@ -70,9 +86,17 @@ H 'hermes plugins list' | grep honcho
 kubectl -n ai rollout restart deploy/hermes
 ```
 
-Don't update it while you might still roll back: plugin 1.3.0 needs `honcho-ai` 2.5, and the
-older images have 2.2.0. On first run, 1.3.0 uploads the profile's `MEMORY.md`, `USER.md` and
-`SOUL.md` once. They go to the self-hosted Honcho, so nothing leaves the rig.
+1.3.0 doesn't upload `MEMORY.md`, `USER.md` or `SOUL.md` again. It marks an existing install
+as already uploaded and only uploads them for a new profile.
+
+To undo the plugin update (before an image rollback, or if 1.3.0 misbehaves), restore the backups
+and restart:
+
+```bash
+H 'rm -rf /opt/data/plugins/honcho && cp -a /opt/data/honcho-plugin-1.2.0.bak /opt/data/plugins/honcho'
+H 'cp -a /opt/data/honcho.json.1.2.0.bak /opt/data/honcho.json'
+kubectl -n ai rollout restart deploy/hermes
+```
 
 **Rollback** to the v0.23.6 image. Before upgrading, note the tag the running pod uses and
 check that k3s still has it (the Deployment uses `imagePullPolicy: Never`, so a pruned tag
@@ -84,9 +108,21 @@ kubectl get nodes -o jsonpath='{.items[*].status.images[*].names}' | tr ' ' '\n'
   | grep -o 'localhost/hermes-agent-honcho:[^",]*' | sort -u
 ```
 
-If the running tag isn't in the second list, rebuild it before upgrading. Use that tag in place
-of `2.2.0-5` below if it differs. If you already updated the Honcho plugin to 1.3.0, don't roll
-back: the older image's `honcho-ai` 2.2.0 can't load it.
+If the running tag isn't in the second list, rebuild `2.2.0-5` before upgrading. The build script
+builds whatever Containerfile is next to it, so build from the last commit before this upgrade,
+not from your current checkout, and check the version before rolling back:
+
+```bash
+curl -fsSL https://github.com/CJDaigle/My-AI-Agent/archive/82c7029f83b124d063885380304b89fbacd9c977.tar.gz \
+  | tar -xz -C /tmp
+/tmp/My-AI-Agent-82c7029f83b124d063885380304b89fbacd9c977/scripts/build-hermes-image.sh 2.2.0-5
+sudo k3s ctr run --rm localhost/hermes-agent-honcho:2.2.0-5 vercheck \
+  /opt/hermes/.venv/bin/hermes --version
+```
+
+The version must be v0.23.6. Use the tag from the first command in place of `2.2.0-5` below if
+it's still in k3s. If you updated the Honcho plugin to 1.3.0, restore the 1.2.0 backup first
+(see above): the older image's `honcho-ai` 2.2.0 can't load 1.3.0.
 
 ```bash
 kubectl -n ai set image deploy/hermes hermes=localhost/hermes-agent-honcho:2.2.0-5
